@@ -1,0 +1,9 @@
+bottle-glugs.mp3: Preview of "bottle-glugs.wav" by isbeorn, Freesound sound 553954.
+License: Creative Commons 0 (CC0 1.0), public domain dedication.
+Source: https://freesound.org/people/isbeorn/sounds/553954/
+
+pour-1.wav through pour-4.wav: edited excerpts of the same CC0 recording above.
+Source offset: 9.48 s; durations: 0.48 / 0.62 / 0.76 / 0.90 s.
+Processing: mono 24 kHz PCM, 180 Hz high-pass, 4800 Hz low-pass, gentle
+compression (threshold 0.1, ratio 3, attack 8 ms, release 70 ms),
+25 ms fade-in and 120 ms fade-out. Original recording preserved.

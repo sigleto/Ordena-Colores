@@ -1,0 +1,15 @@
+export const palette = {
+  background: '#090D24',
+  surface: '#151A3A',
+  surface2: '#202755',
+  primary: '#7C5CFF',
+  cyan: '#44D7FF',
+  pink: '#FF72B6',
+  gold: '#FFC857',
+  text: '#F7F8FF',
+  muted: '#ADB4D6',
+  success: '#55D98D',
+  danger: '#FF6584',
+  liquids: ['#FF5D8F', '#5ECAFF', '#FFC857', '#A98AFF', '#55D98D',
+    '#FF8A5B', '#47E1C2', '#E866FF', '#82AFFF', '#F8E16C', '#EF6F9B', '#66D6A8'],
+};
