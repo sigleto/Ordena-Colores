@@ -2,6 +2,7 @@ import React from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Tube } from '../domain/game';
+import { TubeSkin } from '../shop';
 import { palette } from '../theme';
 
 export type TubeLayout = { x: number; y: number; width: number; height: number };
@@ -50,9 +51,39 @@ export function PourStream({ animation, targetCount }: { animation: PourAnimatio
   );
 }
 
-export function TubeView({ tube, selected, daltonic, animation, onPress }: {
+function TubeArtwork({ skin, children }: { skin: TubeSkin; children?: React.ReactNode }) {
+  return (
+    <View style={styles.tube}>
+      <View style={[styles.glass, { backgroundColor: skin.glassColor }]}>{children}</View>
+      <Svg width={62} height={170} style={styles.outline}>
+        <Path d="M5 5 V136 Q5 160 31 160 Q57 160 57 136 V5" fill="none" stroke={skin.outlineColor} strokeWidth={4} />
+        <Path d="M5 5 H57 M13 16 V128" stroke={skin.highlightColor} strokeWidth={3} strokeLinecap="round" opacity={.35} />
+      </Svg>
+    </View>
+  );
+}
+
+export function TubePreview({ skin }: { skin: TubeSkin }) {
+  return (
+    <View style={styles.preview}>
+      <View style={styles.previewArtwork}>
+        <TubeArtwork skin={skin}>
+          {[0, 1].map((layer) => (
+            <View key={layer} style={[styles.liquid, {
+              bottom: layer * 31,
+              height: 31,
+              backgroundColor: palette.liquids[(layer + 1) % palette.liquids.length],
+            }]} />
+          ))}
+        </TubeArtwork>
+      </View>
+    </View>
+  );
+}
+
+export function TubeView({ tube, selected, daltonic, animation, skin, onPress }: {
   tube: Tube; selected: boolean; daltonic: boolean;
-  animation: PourAnimation | null; onPress: () => void;
+  animation: PourAnimation | null; skin: TubeSkin; onPress: () => void;
 }) {
   const source = animation?.role === 'source';
   const moving = source && !animation.reduceMotion;
@@ -75,7 +106,7 @@ export function TubeView({ tube, selected, daltonic, animation, onPress }: {
           { rotate: moving && progress ? progress.interpolate({ inputRange: [0, .35, 1, 2.2, 3], outputRange: ['0deg', '0deg', `${animation.direction * 70}deg`, `${animation.direction * 70}deg`, '0deg'], extrapolate: 'clamp' }) : '0deg' },
         ],
       }]}>
-        <View style={styles.glass}>
+        <TubeArtwork skin={skin}>
           {base.map((color, layer) => <View key={layer} style={[styles.liquid, {
             bottom: layer * 31, height: 31,
             backgroundColor: palette.liquids[color % palette.liquids.length],
@@ -88,11 +119,7 @@ export function TubeView({ tube, selected, daltonic, animation, onPress }: {
               { scaleY: fill },
             ],
           }]} />}
-        </View>
-        <Svg width={62} height={170} style={styles.outline}>
-          <Path d="M5 5 V136 Q5 160 31 160 Q57 160 57 136 V5" fill="none" stroke="#DDE6FF" strokeWidth={4} />
-          <Path d="M5 5 H57 M13 16 V128" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" opacity={.35} />
-        </Svg>
+        </TubeArtwork>
         {daltonic && tube.length > 0 && <Text style={styles.symbol}>{'ABCDEFG'[tube[tube.length - 1] % 7]}</Text>}
       </Animated.View>
     </Pressable>
@@ -102,8 +129,10 @@ export function TubeView({ tube, selected, daltonic, animation, onPress }: {
 const styles = StyleSheet.create({
   touch: { height: 178, width: 66, alignItems: 'center' },
   tube: { height: 178, width: 66 },
+  preview: { height: 122, width: 66, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  previewArtwork: { transform: [{ scale: .68 }] },
   selected: { backgroundColor: '#FFFFFF08', borderRadius: 34 },
-  glass: { position: 'absolute', left: 12, right: 12, top: 16, bottom: 14, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, overflow: 'hidden', backgroundColor: '#FFFFFF0C' },
+  glass: { position: 'absolute', left: 12, right: 12, top: 16, bottom: 14, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, overflow: 'hidden' },
   liquid: { position: 'absolute', left: 0, right: 0, opacity: .96 },
   outline: { position: 'absolute', left: 2, top: 8 },
   symbol: { position: 'absolute', bottom: 18, alignSelf: 'center', color: palette.text, fontWeight: '900', fontSize: 18 },

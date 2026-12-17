@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useAudioPlayer } from 'expo-audio';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { PourAnimation, PourStream, TubeLayout, TubeView } from './src/components/PourVisual';
+import { PourAnimation, PourStream, TubeLayout, TubePreview, TubeView } from './src/components/PourVisual';
 import {
   applyMove, findSolution, isValidMove, isVictory, pourableAmount, Tube,
 } from './src/domain/game';
@@ -16,6 +16,7 @@ import {
   seedFromText,
 } from './src/domain/generator';
 import { defaultSave, loadSave, saveSave, SaveData } from './src/persistence';
+import { purchaseOrEquipTube, TUBE_SKINS } from './src/shop';
 import { palette } from './src/theme';
 
 type Screen =
@@ -25,6 +26,8 @@ type Screen =
 function AppContent() {
   const [screen, setScreen] = useState<Screen>('home');
   const [save, setSave] = useState<SaveData>(defaultSave);
+  const [saveLoaded, setSaveLoaded] = useState(false);
+  const [shopNotice, setShopNotice] = useState('');
   const [difficulty, setDifficulty] = useState<Difficulty>('beginner');
   const [tubes, setTubes] = useState<Tube[]>([]);
   const [initialTubes, setInitialTubes] = useState<Tube[]>([]);
@@ -57,12 +60,16 @@ function AppContent() {
   const { width } = useWindowDimensions();
 
   useEffect(() => {
-    loadSave().then(setSave);
+    loadSave().then((loadedSave) => {
+      setSave(loadedSave);
+      setSaveLoaded(true);
+    });
   }, []);
 
   useEffect(() => {
+    if (!saveLoaded) return;
     saveSave(save).catch(() => undefined);
-  }, [save]);
+  }, [save, saveLoaded]);
 
   useEffect(() => () => {
     soundGeneration.current += 1;
@@ -366,38 +373,50 @@ function AppContent() {
   }
 
   if (screen === 'shop') {
-    const shopItems = [
-      ['crystal', 'Tubos de cristal', 0],
-      ['lab', 'Tubos de laboratorio', 80],
-      ['bottle', 'Botellas', 120],
-      ['neon', 'Tubos neón', 180],
-    ];
     return (
       <SafeAreaView style={styles.container}>
         {header('Tienda', 'home')}
+        <View style={styles.shopIntro}>
+          <Text style={styles.cardSubtitle}>Desbloquea estilos para tus tubos y equípalos en tus partidas.</Text>
+          <Text style={styles.shopBalance}>◉ {save.coins} monedas</Text>
+          {!!shopNotice && <Text style={styles.shopNotice} accessibilityLiveRegion="polite">{shopNotice}</Text>}
+        </View>
         <ScrollView contentContainerStyle={styles.shopGrid}>
-          {shopItems.map(([id, name, price]) => {
-            const owned = save.purchased.includes(String(id));
+          {TUBE_SKINS.map((item) => {
+            const owned = save.purchased.includes(item.id);
+            const equipped = save.equipped.tube === item.id;
+            const missingCoins = Math.max(0, item.price - save.coins);
             return (
-              <View key={String(id)} style={styles.shopCard}>
-                <View style={styles.previewTube} />
-                <Text style={styles.cardTitle}>{String(name)}</Text>
+              <View key={item.id} style={styles.shopCard}>
+                <TubePreview skin={item} />
+                <Text style={styles.cardTitle}>{item.name}</Text>
+                <Text style={styles.skinDescription}>{item.description}</Text>
+                {!owned && missingCoins > 0 && (
+                  <Text style={styles.insufficientText}>Te faltan {missingCoins} monedas</Text>
+                )}
                 <Pressable
-                  style={[styles.buyButton, owned && styles.equippedButton]}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !saveLoaded || (!owned && missingCoins > 0) }}
+                  disabled={!saveLoaded || (!owned && missingCoins > 0)}
+                  style={[
+                    styles.buyButton,
+                    equipped && styles.equippedButton,
+                    owned && !equipped && styles.ownedButton,
+                    (!saveLoaded || (!owned && missingCoins > 0)) && styles.disabledButton,
+                  ]}
                   onPress={() => {
-                    if (owned) {
-                      setSave((value) => ({ ...value, equipped: { ...value.equipped, tube: String(id) } }));
-                    } else if (save.coins >= Number(price)) {
-                      setSave((value) => ({
-                        ...value,
-                        coins: value.coins - Number(price),
-                        purchased: [...value.purchased, String(id)],
-                        equipped: { ...value.equipped, tube: String(id) },
-                      }));
+                    const transaction = purchaseOrEquipTube(save, item.id);
+                    if (transaction.result === 'purchased' || transaction.result === 'equipped') {
+                      setSave(transaction.save);
+                      setShopNotice(transaction.result === 'purchased'
+                        ? `${item.name} comprado y equipado.`
+                        : `${item.name} equipado.`);
                     }
                   }}
                 >
-                  <Text style={styles.buyText}>{owned ? 'Equipar' : `◉ ${price}`}</Text>
+                  <Text style={styles.buyText}>
+                    {equipped ? 'Equipado' : owned ? 'Equipar' : saveLoaded ? `Comprar · ◉ ${item.price}` : 'Cargando…'}
+                  </Text>
                 </Pressable>
               </View>
             );
@@ -437,6 +456,7 @@ function AppContent() {
   }
 
   const columns = tubeColumns;
+  const equippedSkin = TUBE_SKINS.find((item) => item.id === save.equipped.tube) ?? TUBE_SKINS[0];
   const activeAnimation: PourAnimation | null = pouring
     ? {
       progress: pourProgress, direction: pouring.direction, role: 'source',
@@ -460,6 +480,7 @@ function AppContent() {
                 tube={tube}
                 selected={selected === index}
                 daltonic={save.settings.daltonic}
+                skin={equippedSkin}
                 animation={activeAnimation && pouring && (pouring.from === index || pouring.to === index)
                   ? {
                     ...activeAnimation,
@@ -562,11 +583,17 @@ const styles = StyleSheet.create({
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, justifyContent: 'space-between' },
   statCard: { width: '48%', height: 120, backgroundColor: palette.surface, borderRadius: 18, marginBottom: 12, alignItems: 'center', justifyContent: 'center' },
   statValue: { color: palette.cyan, fontSize: 34, fontWeight: '900' },
-  shopGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, justifyContent: 'space-between' },
-  shopCard: { width: '48%', height: 220, borderRadius: 18, backgroundColor: palette.surface, marginBottom: 12, alignItems: 'center', padding: 12 },
-  previewTube: { width: 68, height: 130, borderRadius: 30, borderWidth: 4, borderColor: '#E8EEFF', backgroundColor: '#44D7FF44', marginBottom: 8 },
-  buyButton: { height: 38, width: 110, borderRadius: 19, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  shopIntro: { paddingHorizontal: 18, paddingBottom: 8, alignItems: 'center' },
+  shopBalance: { color: palette.gold, fontWeight: '900', marginTop: 8 },
+  shopNotice: { color: palette.success, fontWeight: '700', marginTop: 6, textAlign: 'center' },
+  shopGrid: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, paddingTop: 6, justifyContent: 'space-between' },
+  shopCard: { width: '48%', minHeight: 258, borderRadius: 18, backgroundColor: palette.surface, marginBottom: 12, alignItems: 'center', padding: 10 },
+  skinDescription: { color: palette.muted, fontSize: 12, minHeight: 30, textAlign: 'center', marginTop: 4 },
+  insufficientText: { color: palette.danger, fontSize: 11, fontWeight: '700', marginTop: 4, textAlign: 'center' },
+  buyButton: { minHeight: 38, minWidth: 110, borderRadius: 19, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center', marginTop: 'auto', paddingHorizontal: 10 },
   equippedButton: { backgroundColor: palette.success },
+  ownedButton: { backgroundColor: palette.surface2 },
+  disabledButton: { backgroundColor: palette.surface2, opacity: .65 },
   buyText: { color: palette.text, fontWeight: '800' },
   settingRow: { height: 74, borderRadius: 18, backgroundColor: palette.surface, marginBottom: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   toggle: { width: 52, height: 30, borderRadius: 15, backgroundColor: '#424762', padding: 3 },

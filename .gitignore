@@ -39,3 +39,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Credenciales privadas de EAS
+/credentials.json
+/credentials/
+*.jks
+*.keystore
